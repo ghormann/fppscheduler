@@ -49,7 +49,7 @@ Key source files:
    | `FPP_TUNNEL_SIGN` | Info sign FPP box IP (e.g. `192.168.1.4`) |
    | `TZ`              | Timezone (e.g. `America/New_York`)        |
 
-5. Optionally create an `override.js` file in the project root to customize `short_show_list` and `internal_songs` without editing core files. See [Override File](#override-file) below.
+5. Optionally create an `override.js` file in the project root to customize `short_show_list`, `internal_songs`, and `playlist_multiplier` without editing core files. See [Override File](#override-file) below.
 
 ---
 
@@ -85,7 +85,18 @@ module.exports = {
 };
 ```
 
-Both keys are optional; you can override one without the other.
+### `playlist_multiplier`
+
+An object mapping playlist names to a vote multiplier. Each public playlist published on `/christmas/scheduler/all_playlist` carries a `multiplier` field; playlists not listed default to `1.0`. Values must be positive numbers; invalid entries are logged and ignored. The voting website adds `floor(multiplier)` votes (instead of 1) on its random increment once a song is above the vote cutoff.
+
+```js
+// override.js
+module.exports = {
+    playlist_multiplier: { Hippo: 2.0, Smokey_Mountain: 2.0 },
+};
+```
+
+All keys are optional; you can override any one without the others.
 
 ---
 

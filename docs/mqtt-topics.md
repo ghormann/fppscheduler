@@ -227,13 +227,13 @@ Full system state snapshot published every 5 seconds. Contains the current song,
 
 ### `/christmas/scheduler/all_playlist`
 
-Publicly votable playlists. Published every 120 seconds and on demand (via `requestSongs`). Excludes any playlist whose name starts with `Test` or `Internal`.
+Publicly votable playlists. Published every 120 seconds and on demand (via `requestSongs`). Excludes any playlist whose name starts with `Test` or `Internal`. Each entry includes a `multiplier` (default `1.0`, overridable via `playlist_multiplier` in `override.js`).
 
 **Payload:** JSON array of playlist objects
 
 ```json
 [
-  { "name": "Jingle Bells", "description": "A classic holiday tune" },
+  { "name": "Jingle Bells", "description": "A classic holiday tune", "shortlist": false, "multiplier": 1.0 },
   ...
 ]
 ```

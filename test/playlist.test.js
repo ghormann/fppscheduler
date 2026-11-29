@@ -7,10 +7,11 @@ jest.mock("../lib/model.js", () => ({
     all_playlists: [],
     all_playlists_internal: [],
     short_show_list: ["Hippo", "The_Grinch", "Fish_Joy"],
+    playlist_multiplier: { Hippo: 2.0 },
 }));
 
 const datamodel = require("../lib/model.js");
-const { refreshPlayList, removeMatching } = require("../lib/playlist");
+const { refreshPlayList, removeMatching, getMultiplier } = require("../lib/playlist");
 
 beforeEach(() => {
     jest.clearAllMocks();
@@ -51,6 +52,22 @@ describe("removeMatching()", () => {
     });
 });
 
+// ── getMultiplier() ───────────────────────────────────────────────────────────
+
+describe("getMultiplier()", () => {
+    test("returns the configured multiplier", () => {
+        expect(getMultiplier("Hippo")).toBe(2.0);
+    });
+
+    test("defaults to 1.0 for unlisted playlists", () => {
+        expect(getMultiplier("Unknown_Song")).toBe(1.0);
+    });
+
+    test("does not pick up Object prototype keys", () => {
+        expect(getMultiplier("toString")).toBe(1.0);
+    });
+});
+
 // ── refreshPlayList() ─────────────────────────────────────────────────────────
 
 describe("refreshPlayList()", () => {
@@ -80,6 +97,20 @@ describe("refreshPlayList()", () => {
         const newSong = datamodel.all_playlists.find(p => p.name === "NewSong");
         expect(hippo.shortlist).toBe(true);
         expect(newSong.shortlist).toBe(false);
+    });
+
+    test("tags each entry with its multiplier, defaulting to 1.0", async () => {
+        axios.get
+            .mockResolvedValueOnce({ data: ["Hippo", "NewSong"] })
+            .mockResolvedValueOnce({ data: { name: "Hippo",   entries: [] } })
+            .mockResolvedValueOnce({ data: { name: "NewSong", entries: [] } });
+
+        await refreshPlayList();
+
+        const hippo   = datamodel.all_playlists.find(p => p.name === "Hippo");
+        const newSong = datamodel.all_playlists.find(p => p.name === "NewSong");
+        expect(hippo.multiplier).toBe(2.0);
+        expect(newSong.multiplier).toBe(1.0);
     });
 
     test("stores all playlist names (including internal) in all_playlists_internal", async () => {
