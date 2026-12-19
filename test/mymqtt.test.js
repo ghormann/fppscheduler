@@ -207,6 +207,18 @@ describe("handler: /christmas/clock", () => {
         expect(datamodel.clock.startedMidnight).toBe(false);
     });
 
+    test("notes that the countdown was seen when clock is positive", () => {
+        datamodel.clock.seenCountdown = false;
+        h().callback("/christmas/clock", Buffer.from("5"));
+        expect(datamodel.clock.seenCountdown).toBe(true);
+    });
+
+    test("does not count zero as seeing the countdown", () => {
+        datamodel.clock.seenCountdown = false;
+        h().callback("/christmas/clock", Buffer.from("0"));
+        expect(datamodel.clock.seenCountdown).toBe(false);
+    });
+
     test("does not reset startedMidnight when clock is zero or negative", () => {
         datamodel.clock.startedMidnight = true;
         h().callback("/christmas/clock", Buffer.from("0"));

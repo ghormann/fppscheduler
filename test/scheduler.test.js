@@ -311,3 +311,120 @@ describe("doNameCheck() new-name estimate", () => {
         expect(last(mymqtt.sendNewNameEstimates)).toEqual(last(mymqtt.sendNameEstimates));
     });
 });
+
+// ── Midnight ──────────────────────────────────────────────────────────────────
+
+describe("midnight", () => {
+    // Grabbed now: clearAllMocks() in beforeEach forgets which instance was made
+    const fppApi = require("../lib/fpp.js").FPPApi.mock.results[0].value;
+    const fppInstance = () => fppApi;
+
+    beforeEach(() => {
+        scheduler._resetMidnightTimer();
+        dataModel.current.isDisplayHours = true;
+        dataModel.current.enabled = true;
+        dataModel.current.song = "";
+        dataModel.current.nameStatus = "IDLE";
+        dataModel.clock.time = 600;
+        dataModel.clock.startedMidnight = false;
+        dataModel.clock.seenCountdown = true;
+        dataModel.health.lastSend = 0;
+    });
+
+    afterEach(() => {
+        dataModel.current.isDisplayHours = false;
+        dataModel.current.nameStatus = "IDLE";
+        dataModel.clock.time = 600;
+        dataModel.clock.startedMidnight = false;
+    });
+
+    test("plays Internal_Midnight at zero after seeing the countdown", async () => {
+        dataModel.clock.time = 0;
+        await scheduler.doScheduleCheck();
+        expect(fppInstance().playNow).toHaveBeenCalledWith("Internal_Midnight");
+    });
+
+    test("does not replay midnight when it never saw the countdown (restart after midnight)", async () => {
+        dataModel.clock.time = 0;
+        dataModel.clock.seenCountdown = false;
+        await scheduler.doScheduleCheck();
+        expect(fppInstance().playNow).not.toHaveBeenCalledWith("Internal_Midnight");
+    });
+
+    test.each(["IDLE", "READY", "GENERATING"])("asks for the midnight render from %s", (status) => {
+        dataModel.clock.time = 100;
+        dataModel.current.nameStatus = status;
+        scheduler.doNameCheck();
+        expect(mymqtt.sendNameAction).toHaveBeenCalledWith("GENERATE_MIDNIGHT");
+    });
+
+    test.each(["PENDING_MIDNIGHT", "GENERATING_MIDNIGHT", "READY_MIDNIGHT"])(
+        "stops asking for the midnight render once %s", (status) => {
+            dataModel.clock.time = 100;
+            dataModel.current.nameStatus = status;
+            scheduler.doNameCheck();
+            expect(mymqtt.sendNameAction).not.toHaveBeenCalledWith("GENERATE_MIDNIGHT");
+            expect(mymqtt.sendNameAction).not.toHaveBeenCalledWith("RESET_MIDNIGHT");
+        });
+
+    test.each(["PENDING_MIDNIGHT", "GENERATING_MIDNIGHT", "READY_MIDNIGHT"])(
+        "clears a leftover %s well before midnight (after a rehearsal)", (status) => {
+            dataModel.current.nameStatus = status;
+            scheduler.clearStaleMidnight();
+            expect(mymqtt.sendNameAction).toHaveBeenCalledWith("RESET_MIDNIGHT");
+        });
+
+    test("works outside display hours too", () => {
+        dataModel.current.isDisplayHours = false;
+        dataModel.current.nameStatus = "READY_MIDNIGHT";
+        scheduler.doNameCheck();
+        expect(mymqtt.sendNameAction).toHaveBeenCalledWith("RESET_MIDNIGHT");
+    });
+
+    test("leaves regular name statuses alone", () => {
+        dataModel.current.nameStatus = "READY";
+        scheduler.clearStaleMidnight();
+        expect(mymqtt.sendNameAction).not.toHaveBeenCalled();
+    });
+
+    test.each([399, 100, 1])("leaves the midnight render alone at %i seconds to go", (t) => {
+        dataModel.clock.time = t;
+        dataModel.current.nameStatus = "READY_MIDNIGHT";
+        scheduler.clearStaleMidnight();
+        expect(mymqtt.sendNameAction).not.toHaveBeenCalled();
+    });
+
+    test("leaves it alone at zero until Internal_Midnight has played", () => {
+        dataModel.clock.time = 0;
+        dataModel.current.nameStatus = "READY_MIDNIGHT";
+        scheduler.clearStaleMidnight();
+        dataModel.current.song = "Internal_Midnight";
+        dataModel.clock.startedMidnight = true;
+        scheduler.clearStaleMidnight();
+        expect(mymqtt.sendNameAction).not.toHaveBeenCalled();
+    });
+
+    test("clears it after midnight has played", () => {
+        dataModel.clock.time = 0;
+        dataModel.clock.startedMidnight = true;
+        dataModel.current.song = "Song_A";
+        dataModel.current.nameStatus = "READY_MIDNIGHT";
+        scheduler.clearStaleMidnight();
+        expect(mymqtt.sendNameAction).toHaveBeenCalledWith("RESET_MIDNIGHT");
+    });
+
+    test("clears it after midnight when this process never saw the countdown", () => {
+        dataModel.clock.time = 0;
+        dataModel.clock.seenCountdown = false;
+        dataModel.current.nameStatus = "GENERATING_MIDNIGHT";
+        scheduler.clearStaleMidnight();
+        expect(mymqtt.sendNameAction).toHaveBeenCalledWith("RESET_MIDNIGHT");
+    });
+
+    test("repeats at most every 10 seconds", () => {
+        dataModel.current.nameStatus = "READY_MIDNIGHT";
+        scheduler.clearStaleMidnight();
+        scheduler.clearStaleMidnight();
+        expect(mymqtt.sendNameAction).toHaveBeenCalledTimes(1);
+    });
+});

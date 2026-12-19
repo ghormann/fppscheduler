@@ -89,7 +89,7 @@ Admin override that forces the next scheduled playlist to be a specific song, by
 
 Countdown clock value used for midnight sequences. Published by a separate clock service.
 
-**Payload:** Integer — milliseconds remaining until midnight
+**Payload:** Integer — seconds remaining until midnight (0 after midnight). Midnight only plays after the scheduler has seen a positive count reach zero.
 
 ---
 
@@ -321,6 +321,7 @@ Commands sent to the name generator service.
 | `"GENERATE"`          | Generate a standard name/wish for playback |
 | `"GENERATE_MIDNIGHT"` | Generate a midnight-specific name sequence |
 | `"RESET"`             | Clear/reset the name queue                 |
+| `"RESET_MIDNIGHT"`    | Clear a leftover midnight status (`PENDING_MIDNIGHT`/`READY_MIDNIGHT` now, `GENERATING_MIDNIGHT` when its render finishes). Sent every 10 s while one is left over, when the clock is above 400 s or after midnight has played |
 
 ---
 
