@@ -213,6 +213,26 @@ describe("handler: /christmas/clock", () => {
         expect(datamodel.clock.seenCountdown).toBe(true);
     });
 
+    test("notes when the count reaches zero, once, until it is positive again", () => {
+        datamodel.clock.zeroAt = null;
+        h().callback("/christmas/clock", Buffer.from("1"));
+        expect(datamodel.clock.zeroAt).toBe(null);
+        h().callback("/christmas/clock", Buffer.from("0"));
+        const zeroAt = datamodel.clock.zeroAt;
+        expect(zeroAt).toBeInstanceOf(Date);
+        h().callback("/christmas/clock", Buffer.from("0"));
+        expect(datamodel.clock.zeroAt).toBe(zeroAt);
+        h().callback("/christmas/clock", Buffer.from("500"));
+        expect(datamodel.clock.zeroAt).toBe(null);
+    });
+
+    test("a first message of zero is not the count reaching zero", () => {
+        datamodel.clock.time = -1;
+        datamodel.clock.zeroAt = null;
+        h().callback("/christmas/clock", Buffer.from("0"));
+        expect(datamodel.clock.zeroAt).toBe(null);
+    });
+
     test("does not count zero as seeing the countdown", () => {
         datamodel.clock.seenCountdown = false;
         h().callback("/christmas/clock", Buffer.from("0"));
