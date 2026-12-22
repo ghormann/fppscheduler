@@ -31,9 +31,10 @@ jest.mock("../lib/model.js", () => ({
         button:   "",
         stats:    "",
     },
+    clock: { zeroAt: null },
 }));
 
-const { getNextSong, doTunnelCheck } = require("../lib/tunnelScheduler");
+const { getNextSong, getMidnightSong, doTunnelCheck } = require("../lib/tunnelScheduler");
 const dataModel = require("../lib/model.js");
 const mymqtt    = require("../lib/mymqtt.js");
 
@@ -45,6 +46,7 @@ beforeEach(() => {
     dataModel.tunnel.button          = "";
     dataModel.tunnel.stats           = "";
     dataModel.tunnel.lastSend        = new Date(Date.now() - 5000);
+    dataModel.clock.zeroAt           = null;
     mockFppInstance.getFppStatus.mockResolvedValue({
         current_playlist: { playlist: "", count: "0" },
     });
@@ -150,6 +152,72 @@ describe("doTunnelCheck()", () => {
             current_playlist: { playlist: "Blue_Song", count: "1" },
         });
         dataModel.tunnel.button = "";
+        await doTunnelCheck();
+        expect(mockFppInstance.playNow).not.toHaveBeenCalled();
+    });
+});
+
+// ── The first minutes after midnight ──────────────────────────────────────────
+
+describe("getMidnightSong()", () => {
+    test.each([
+        ["Christmas, at midnight",          new Date(2026, 11, 25, 0, 0, 0),  "merry_Christmas.fseq"],
+        ["Christmas, 2:59 after",           new Date(2026, 11, 25, 0, 2, 59), "merry_Christmas.fseq"],
+        ["Christmas, 3 minutes after",      new Date(2026, 11, 25, 0, 3, 0),  null],
+        ["Christmas Eve, just before",      new Date(2026, 11, 24, 23, 59, 59), null],
+        ["Christmas night, at 11 pm",       new Date(2026, 11, 25, 23, 0, 0), null],
+        ["New Year's, at midnight",         new Date(2027, 0, 1, 0, 0, 0),    "Happy_New_Year.fseq"],
+        ["New Year's, 2:59 after",          new Date(2027, 0, 1, 0, 2, 59),   "Happy_New_Year.fseq"],
+        ["New Year's, 3 minutes after",     new Date(2027, 0, 1, 0, 3, 0),    null],
+        ["midnight on another day",         new Date(2026, 11, 26, 0, 1, 0),  null],
+    ])("%s", (_name, now, expected) => {
+        expect(getMidnightSong(now)).toBe(expected);
+    });
+
+    test("follows a rehearsed midnight for 3 minutes after the clock hits zero", () => {
+        const zero = new Date(2026, 11, 22, 15, 9, 30);
+        dataModel.clock.zeroAt = zero;
+        expect(getMidnightSong(new Date(zero.getTime() + 1000))).toBe("merry_Christmas.fseq");
+        expect(getMidnightSong(new Date(zero.getTime() + 179000))).toBe("merry_Christmas.fseq");
+        expect(getMidnightSong(new Date(zero.getTime() + 180000))).toBe(null);
+    });
+
+    test.each([
+        ["after Christmas",                       new Date(2026, 11, 28, 15, 0, 0)],
+        ["when New Year mode hits zero at 23:59:59", new Date(2026, 11, 31, 23, 59, 59)],
+    ])("a clock at zero means New Year's %s", (_name, zero) => {
+        dataModel.clock.zeroAt = zero;
+        expect(getMidnightSong(new Date(zero.getTime() + 500))).toBe("Happy_New_Year.fseq");
+    });
+});
+
+describe("doTunnelCheck() just after midnight", () => {
+    test("only starts the holiday song when idle", async () => {
+        dataModel.clock.zeroAt = new Date(Date.now() - 10000);
+        for (let i = 0; i < 10; i++) {
+            dataModel.tunnel.lastSend = new Date(Date.now() - 5000);
+            await doTunnelCheck();
+        }
+        const played = new Set(mockFppInstance.playNow.mock.calls.map((c) => c[0]));
+        expect(mockFppInstance.playNow).toHaveBeenCalledTimes(10);
+        expect(played.size).toBe(1);
+        expect(["merry_Christmas.fseq", "Happy_New_Year.fseq"]).toContain([...played][0]);
+    });
+
+    test("a pending button still wins", async () => {
+        dataModel.clock.zeroAt = new Date(Date.now() - 10000);
+        dataModel.tunnel.button = "Blue";
+        await doTunnelCheck();
+        expect(mockFppInstance.playNow).toHaveBeenCalledTimes(1);
+        expect(mockFppInstance.playNow.mock.calls[0][1]).toBe("Blue");
+        expect(dataModel.tunnel.button).toBe("");
+    });
+
+    test("does not interrupt a sequence that is already playing", async () => {
+        dataModel.clock.zeroAt = new Date(Date.now() - 10000);
+        mockFppInstance.getFppStatus.mockResolvedValue({
+            current_playlist: { playlist: "Santa.fseq", count: "1" },
+        });
         await doTunnelCheck();
         expect(mockFppInstance.playNow).not.toHaveBeenCalled();
     });
