@@ -89,7 +89,7 @@ Admin override that forces the next scheduled playlist to be a specific song, by
 
 Countdown clock value used for midnight sequences. Published by a separate clock service.
 
-**Payload:** Integer — seconds remaining until midnight (0 after midnight). Midnight only plays after the scheduler has seen a positive count reach zero. For 3 minutes after that (and from 00:00 to 00:03 on December 25 and January 1), the tunnel only starts `merry_Christmas.fseq` or `Happy_New_Year.fseq` unless a button is pressed.
+**Payload:** Integer — seconds remaining until midnight (0 after midnight). Midnight only plays after the scheduler has seen a positive count reach zero. For 3 minutes after that (and from 00:00 to 00:03 on December 25 and January 1), the tunnel only starts `merry_Christmas.fseq` or `Happy_New_Year.fseq` unless a button is pressed. `Internal_midnight_bumper` is off while the count is at zero.
 
 ---
 

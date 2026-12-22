@@ -226,6 +226,52 @@ describe("handler: /christmas/clock", () => {
         expect(datamodel.clock.zeroAt).toBe(null);
     });
 
+    describe("Internal_midnight_bumper", () => {
+        const bumper = (enabled) => {
+            const song = { playlist: "Internal_midnight_bumper", enabled };
+            datamodel.internal_songs.push(song);
+            return song;
+        };
+        const clock = (count) => h().callback("/christmas/clock", Buffer.from(String(count)));
+        afterEach(() => {
+            clock(600);
+            datamodel.internal_songs.splice(1);
+        });
+
+        test("is off from zero until the count is positive again", () => {
+            const song = bumper(true);
+            clock(1);
+            expect(song.enabled).toBe(true);
+            clock(0);
+            clock(0);
+            expect(song.enabled).toBe(false);
+            clock(500);
+            expect(song.enabled).toBe(true);
+        });
+
+        test("is off when the scheduler starts after midnight", () => {
+            const song = bumper(true);
+            datamodel.clock.time = -1;
+            clock(0);
+            expect(song.enabled).toBe(false);
+        });
+
+        test("stays off when it is disabled in the settings", () => {
+            const song = bumper(false);
+            clock(0);
+            clock(500);
+            expect(song.enabled).toBe(false);
+        });
+
+        test("leaves the other internal songs alone", () => {
+            bumper(true);
+            const donate = { playlist: "Internal_Donate", enabled: true };
+            datamodel.internal_songs.push(donate);
+            clock(0);
+            expect(donate.enabled).toBe(true);
+        });
+    });
+
     test("a first message of zero is not the count reaching zero", () => {
         datamodel.clock.time = -1;
         datamodel.clock.zeroAt = null;
